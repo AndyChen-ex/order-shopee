@@ -2,6 +2,7 @@ from lib.covert_csv import covert_excel_to_csv
 import csv
 import re
 
+# Change path to covert which excel file to csv. Use python3 __main__.py to trigger script.
 excel_path = r'/Users/pf/Downloads/Order.all.20230801_20230831.xlsx'
 csv_path = r'./a.csv'
 order_detail = {}
