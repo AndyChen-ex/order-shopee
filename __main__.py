@@ -9,6 +9,8 @@ order_detail = {}
 order_summary = {}
 cost_detail = {}
 total = {}
+shipment_cost = int(input("運費"))
+ad_cost = int(input("廣告費"))
 
 covert_excel_to_csv(excel_path, csv_path)
 cold = 0
@@ -82,16 +84,12 @@ for order, order_type in order_summary.items():
         total[order] = 0
 
     for i, k in order_type.items():
-        # print(order, i, k)
         total[order] = float(cost_detail[order][i]) * float(k) + total[order]
-        # print(float(cost_detail[order][i]), float(k), total[order])
-    # print(total[order], order, 123)
+ 
     total_cost = total_cost + total[order]
 
 
-# print(total)
 print(order_detail)
 print("total cost:", total_cost)
-print("total fee:", total_fee, "total sell:", total_sell, "cold sell:", cold, "shipment with client:", total_client_ship)
-
-# print(total_client_ship)
+print("total fee:", total_fee, "total sell:", total_sell, "cold sell:", cold, "shipment with client:", total_client_ship, "shipment:", shipment_cost, "ad cost", ad_cost)
+print("profit", total_sell - total_cost - total_fee + total_client_ship - shipment_cost - ad_cost)
