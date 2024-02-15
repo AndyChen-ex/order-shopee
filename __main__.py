@@ -3,7 +3,8 @@ import csv
 import re
 
 # Change path to covert which excel file to csv. Use python3 __main__.py to trigger script.
-excel_path = r'/Users/pf/Downloads/Order.all.20230801_20230831.xlsx'
+excel_name = input("excel name")
+excel_path = f'/Users/pf/Downloads/{excel_name}.xlsx'
 csv_path = r'./a.csv'
 order_detail = {}
 order_summary = {}
@@ -15,7 +16,7 @@ ad_cost = int(input("廣告費"))
 covert_excel_to_csv(excel_path, csv_path)
 cold = 0
 
-with open("/Users/pf/andy/order_bot/cost.csv", 'r') as file:
+with open("/Users/pf/andy/order-shopee/cost.csv", 'r') as file:
     csvreader = csv.reader(file)
     for row in csvreader:
         if row[0] not in cost_detail:
@@ -84,6 +85,7 @@ for order, order_type in order_summary.items():
         total[order] = 0
 
     for i, k in order_type.items():
+        print(order)
         total[order] = float(cost_detail[order][i]) * float(k) + total[order]
  
     total_cost = total_cost + total[order]
