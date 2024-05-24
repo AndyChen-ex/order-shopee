@@ -1,32 +1,36 @@
 from lib.covert_csv import covert_excel_to_csv
+from lib.google_sheet_api import connet_sheet, get_sheet_data
 import csv
 import re
 
 # Change path to covert which excel file to csv. Use python3 __main__.py to trigger script.
-excel_name = 'Order.all.20240201_20240229'
-excel_path = f'/Users/pf/Downloads/{excel_name}.xlsx'
+excel_name = 'Order.all.20240401_20240430'
+excel_path = f'/opt/app/{excel_name}.xlsx'
 csv_path = r'./a.csv'
 order_detail = {}
 order_summary = {}
 cost_detail = {}
 total = {}
-shipment_cost = 6320
-ad_cost = 400
+shipment_cost = 5870
+ad_cost = 1000
+spreadsheet_name = "shopee"
+workspace_name = "cost"
 
 covert_excel_to_csv(excel_path, csv_path)
-
+spreadsheet = connet_sheet(spreadsheet_name)
+cost_data = get_sheet_data(spreadsheet, workspace_name)
 cold = 0
 
-with open("/Users/pf/andy/order-shopee/cost.csv", 'r') as file:
-    csvreader = csv.reader(file)
-    for row in csvreader:
-        order_number = row[0]
-        order_status = row[1]
-        order_fail_reason = row[2]
-        if order_number not in cost_detail:
-            cost_detail[order_number] = {order_status: order_fail_reason}
-        else:
-            cost_detail[order_number][order_status] = order_fail_reason
+
+for data in cost_data:
+    order_name = data["Name"]
+    order_type = data["Type"]
+    order_cost = data["Cost"]
+
+    if order_name not in cost_detail:
+        cost_detail[order_name] = {order_type: order_cost}
+    else:
+        cost_detail[order_name][order_type] = order_cost
 
 
 with open(csv_path, 'r') as file:
