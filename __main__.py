@@ -163,10 +163,14 @@ for reject, reject_content in reject_order.items():
             text = f"{order} +  {i}"
             append_to_file("fail_file", text)
 
+print(order_detail)
+print("total cost:\t", total_cost)
+print("total fee:\t", total_fee, "\ntotal sell:\t", total_sell, "\ncold sell:\t", cold, "\nshipment with client:\t", total_client_ship, "\nshipment:\t", shipment_cost, "\nad cost\t", ad_cost)
+print("profit\t", total_sell - total_cost - total_fee + total_client_ship - shipment_cost - ad_cost)
 
 for id, detail in order_detail.items():
     if id not in actual_money:
-        continue
+        print("蝦皮錢包為入帳: ", id)
 
     actual_enter_money = actual_money[id]
     excel_order_money = detail["sell_total"] - detail["fee"]
@@ -178,12 +182,3 @@ for id, detail in order_detail.items():
 
     if int(actual_enter_money) != int(excel_order_money):
         print("蝦皮錢包與帳面上金額對不上: ", id, actual_enter_money, excel_order_money)
-
-
-
-
-print(order_detail)
-print("total cost:\t", total_cost)
-print("total fee:\t", total_fee, "\ntotal sell:\t", total_sell, "\ncold sell:\t", cold, "\nshipment with client:\t", total_client_ship, "\nshipment:\t", shipment_cost, "\nad cost\t", ad_cost)
-print("profit\t", total_sell - total_cost - total_fee + total_client_ship - shipment_cost - ad_cost)
-
