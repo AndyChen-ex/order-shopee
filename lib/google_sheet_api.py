@@ -2,7 +2,7 @@ import gspread
 from google.oauth2.service_account import Credentials
 
 
-def connet_sheet(sheet_name):
+def connect_sheet(sheet_name):
     # 設置憑證和範圍
     scope = ["https://spreadsheets.google.com/feeds", "https://www.googleapis.com/auth/drive"]
     creds = Credentials.from_service_account_file('./gcm-3-0-b8192-5696825368d1.json', scopes=scope)

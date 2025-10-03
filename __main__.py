@@ -1,5 +1,5 @@
-from lib.covert_csv import covert_excel_to_csv, remove_csv_row
-from lib.google_sheet_api import connet_sheet, get_sheet_data
+from lib.covert_csv import convert_excel_to_csv, remove_csv_row
+from lib.google_sheet_api import connect_sheet, get_sheet_data
 import csv
 import re
 import os
@@ -14,11 +14,12 @@ def append_to_file(filename, text):
 
 # Change path to covert which excel file to csv. Use python3 __main__.py to trigger script.
 PASSWORD = os.getenv("PASSWORD")
-excel_name = 'Order.all.20250101_20250131'
-actual_money_excel = "my_balance_transaction_report.shopee.20241107_20250207"
-excel_path = f'./{excel_name}.xlsx'
+excel_name = 'Order.all.20250701_20250731'
+actual_money_excel = "my_balance_transaction_report.shopee.20250525_20250825"
+excel_path = f'/Users/pf/Downloads/{excel_name}.xlsx'
 family_shipment = 120
-actual_excel_path = f'./{actual_money_excel}.xlsx'
+ke_shipment = 105
+actual_excel_path = f'/Users/pf/Downloads/{actual_money_excel}.xlsx'
 csv_path = r'./order.csv'
 actual_csv_path = r'./balance.csv'
 order_detail = {}
@@ -30,14 +31,14 @@ actual_money = {}
 cold = 0
 shipment_cost = 0
 free_shipment = 1200
-ad_cost = 2000
+ad_cost = 0
 spreadsheet_name = "shopee"
 workspace_name = "cost"
 
-covert_excel_to_csv(excel_path, csv_path, PASSWORD)
-covert_excel_to_csv(actual_excel_path, actual_csv_path)
+convert_excel_to_csv(excel_path, csv_path, PASSWORD)
+convert_excel_to_csv(actual_excel_path, actual_csv_path)
 remove_csv_row(actual_csv_path)
-spreadsheet = connet_sheet(spreadsheet_name)
+spreadsheet = connect_sheet(spreadsheet_name)
 cost_data = get_sheet_data(spreadsheet, workspace_name)
 
 
@@ -52,42 +53,41 @@ for data in cost_data:
         cost_detail[order_name][order_type] = order_cost
 
 with open(actual_csv_path, 'r') as file:
-    csvreader = csv.reader(file)
+    csvreader = csv.DictReader(file)
     for row in csvreader:
-        order_number = row[3]
-        order_money = row[5]
+        order_number = row["訂單編號"]
+        order_money = row["金額"]
         actual_money[order_number] = order_money
 
 
 with open(csv_path, 'r') as file:
-    csvreader = csv.reader(file)
+    csvreader = csv.DictReader(file)
     for row in csvreader:
-        order_number = row[0]
-        order_status = row[1]
+        order_number = row["訂單編號"]
+        order_status = row["訂單狀態"]
 
         if order_status == "不成立" or order_status == "訂單狀態" or order_number == "":
             # print(order_status, "不成立")
             continue
 
-        title = row[24].replace(" ", "").replace('"', '')
-        type_row = row[25].replace(" ", "")
-        quantity = int(row[30].replace(".0", ""))
-        revert_quantity = int(row[31].replace(".0", ""))
-        price = int(row[27].replace(".0", ""))
-        platform_fee = int(row[18].replace(".0", ""))
-        sys_fee = int(row[20].replace(".0", ""))
-        shop_discount = int(row[15].replace(".0", ""))
-        other_fee = int(row[19].replace(".0", ""))
-        ship_type = row[42]
-        order_fail_reason = row[2]
-        order_reback_reason = row[3]
+        title = row["商品名稱"].replace(" ", "").replace('"', '')
+        type_row = row["商品選項名稱"].replace(" ", "")
+        quantity = int(row["數量"].replace(".0", ""))
+        price = int(row["商品活動價格"].replace(".0", ""))
+        platform_fee = int(row["成交手續費"].replace(".0", ""))
+        sys_fee = int(row["金流與系統處理費"].replace(".0", ""))
+        shop_discount = int(row["賣場優惠券"].replace(".0", ""))
+        other_fee = int(row["其他服務費"].replace(".0", ""))
+        ship_type = row["寄送方式"]
+        order_fail_reason = row["不成立原因"]
+        order_reback_reason = row["退貨 / 退款狀態"]
 
         if order_number not in order_detail and re.findall("[a-z0-9]", order_number) and order_fail_reason == "":
             order_detail[order_number] = {}
             order_detail[order_number]["fee"] = shop_discount + platform_fee + sys_fee + other_fee
             order_detail[order_number]["shop_discount"] = shop_discount
-            clientShipMent = int(row[7].replace(".0", ""))
-            totlaSellOrder = int(row[6].replace(".0", ""))
+            clientShipMent = int(row["買家支付運費"].replace(".0", ""))
+            totlaSellOrder = int(row["商品總價"].replace(".0", ""))
 
             if totlaSellOrder <= free_shipment and "宅配" in ship_type:
                 order_detail[order_number]["client_ship"] = clientShipMent
@@ -100,13 +100,20 @@ with open(csv_path, 'r') as file:
         if re.findall("[a-z0-9]", order_number) and order_fail_reason == "":
             if "sell_total" not in order_detail[order_number]:
                 order_detail[order_number]["sell_total"] = int(
-                    price * (quantity - revert_quantity))
+                    price * (quantity))
             else:
-                order_detail[order_number]["sell_total"] = (price * (quantity - revert_quantity)) + order_detail[order_number]["sell_total"]
+                order_detail[order_number]["sell_total"] = (price * (quantity)) + order_detail[order_number]["sell_total"]
 
-        if order_detail[order_number]["sell_total"] >= free_shipment and "全家冷凍" in ship_type:
+        if order_detail[order_number]["sell_total"] >= free_shipment:
+            if "全家冷凍" in ship_type:
                 order_detail[order_number]["client_ship"] = -family_shipment
                 cold = cold + 1
+            elif "嘉里快遞" in ship_type:
+                order_detail[order_number]["client_ship"] = -ke_shipment
+                cold = cold + 1
+            
+            cold = cold + 1
+
 
         if type_row == "":
             type_row = "big"
@@ -128,6 +135,22 @@ with open(csv_path, 'r') as file:
                 reject_order[title][type_row] = quantity + \
                     reject_order[title][type_row]
 
+
+with open(csv_path, 'r') as file:
+    csvreader = csv.DictReader(file)
+    for row in csvreader:
+        order_number = row["訂單編號"]
+        order_fail_reason = row["不成立原因"]
+        price = int(row["商品活動價格"].replace(".0", ""))
+        if row["退貨數量"] == "":
+            continue
+        else:
+            revert_quantity = int(row["退貨數量"].replace(".0", ""))
+
+        if order_number in order_detail and order_fail_reason == "" and revert_quantity > 0:
+            order_detail[order_number]["sell_total"] = order_detail[order_number]["sell_total"] - (price * (revert_quantity))
+
+
 total_fee = 0
 total_sell = 0
 total_cost = 0
@@ -147,7 +170,8 @@ for order, order_type in order_summary.items():
 
     for i, k in order_type.items():
         try:
-            total[order] = float(cost_detail[order][i]) * float(k) + total[order]
+            cost_value = float(cost_detail.get(order, {}).get(i))
+            total[order] = total.get(order) + cost_value * float(k)
         except:
             text = f"{order} +  {i}"
             append_to_file("fail_file", text)
@@ -164,16 +188,18 @@ for reject, reject_content in reject_order.items():
             append_to_file("fail_file", text)
 
 print(order_detail)
-print("total cost:\t", total_cost)
+print("total cost:\t", round(total_cost))
 print("total fee:\t", total_fee, "\ntotal sell:\t", total_sell, "\ncold sell:\t", cold, "\nshipment with client:\t", total_client_ship, "\nshipment:\t", shipment_cost, "\nad cost\t", ad_cost)
-print("profit\t", total_sell - total_cost - total_fee + total_client_ship - shipment_cost - ad_cost)
+print("profit(total_sell - total_cost - total_fee + total_client_ship - shipment_cost - ad_cost)\t", round(total_sell - total_cost - total_fee + total_client_ship - shipment_cost - ad_cost))
 
 for id, detail in order_detail.items():
     if id not in actual_money:
-        print("蝦皮錢包為入帳: ", id)
+        print("蝦皮錢包未入帳: ", id)
+        continue
 
     actual_enter_money = actual_money[id]
     excel_order_money = detail["sell_total"] - detail["fee"]
+
     if "client_ship" in detail:
         if detail["client_ship"] < 0:
             excel_order_money = excel_order_money + detail["client_ship"]

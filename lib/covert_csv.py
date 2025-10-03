@@ -4,7 +4,7 @@ import pandas as pd
 from io import BytesIO
 
 
-def covert_excel_to_csv(excel_path, csv_path, password=None):
+def convert_excel_to_csv(excel_path, csv_path, password=None):
     if password:
         buffer = BytesIO()
         with open(excel_path, "rb") as f:
