@@ -1,5 +1,5 @@
 from lib.covert_csv import convert_excel_to_csv, remove_csv_row
-from lib.google_sheet_api import connect_sheet, get_sheet_data
+from lib.google_sheet_api import connect_sheet, get_sheet_data, append_missing_costs, deduplicate_sheet, write_report_sheet
 import csv
 import re
 import os
@@ -13,13 +13,12 @@ def append_to_file(filename, text):
 
 
 # Change path to covert which excel file to csv. Use python3 __main__.py to trigger script.
+# source venv/bin/activate
 PASSWORD = os.getenv("PASSWORD")
-excel_name = 'Order.all.20250701_20250731'
-actual_money_excel = "my_balance_transaction_report.shopee.20250525_20250825"
-excel_path = f'/Users/pf/Downloads/{excel_name}.xlsx'
+excel_path = '/Users/pf/Downloads/Order.all.20260101_20260131.xlsx'
+actual_excel_path = '/Users/pf/Downloads/my_balance_transaction_report.shopee.20251123_20260223.xlsx'
 family_shipment = 120
 ke_shipment = 105
-actual_excel_path = f'/Users/pf/Downloads/{actual_money_excel}.xlsx'
 csv_path = r'./order.csv'
 actual_csv_path = r'./balance.csv'
 order_detail = {}
@@ -28,6 +27,7 @@ cost_detail = {}
 total = {}
 reject_order = {}
 actual_money = {}
+missing_costs = set()
 cold = 0
 shipment_cost = 0
 free_shipment = 1200
@@ -39,9 +39,10 @@ convert_excel_to_csv(excel_path, csv_path, PASSWORD)
 convert_excel_to_csv(actual_excel_path, actual_csv_path)
 remove_csv_row(actual_csv_path)
 spreadsheet = connect_sheet(spreadsheet_name)
+removed = deduplicate_sheet(spreadsheet, workspace_name)
+if removed > 0:
+    print(f"已合併 {removed} 筆重複的成本資料")
 cost_data = get_sheet_data(spreadsheet, workspace_name)
-
-
 for data in cost_data:
     order_name = data["Name"]
     order_type = data["Type"]
@@ -51,6 +52,23 @@ for data in cost_data:
         cost_detail[order_name] = {order_type: order_cost}
     else:
         cost_detail[order_name][order_type] = order_cost
+
+
+# 假設 local CSV 檔叫 "data.csv"
+# 並且 CSV 有欄位: Name, Type, Cost
+with open("cost.csv", newline="", encoding="utf-8") as csvfile:
+    reader = csv.DictReader(csvfile)
+    for data in reader:
+        order_name = data["Name"]
+        order_type = data["Type"]
+        order_cost = data["Cost"]
+
+        if order_name not in cost_detail:
+            cost_detail[order_name] = {order_type: order_cost}
+        else:
+            cost_detail[order_name][order_type] = order_cost
+
+
 
 with open(actual_csv_path, 'r') as file:
     csvreader = csv.DictReader(file)
@@ -173,8 +191,8 @@ for order, order_type in order_summary.items():
             cost_value = float(cost_detail.get(order, {}).get(i))
             total[order] = total.get(order) + cost_value * float(k)
         except:
-            text = f"{order} +  {i}"
-            append_to_file("fail_file", text)
+            missing_costs.add((order, i))
+            append_to_file("fail_file", f"{order} +  {i}")
             
  
     total_cost = total_cost + total[order]
@@ -184,17 +202,49 @@ for reject, reject_content in reject_order.items():
         try:
             total_cost = total_cost + float(cost_detail[reject][name]) * float(quality)
         except:
-            text = f"{order} +  {i}"
-            append_to_file("fail_file", text)
+            missing_costs.add((reject, name))
+            append_to_file("fail_file", f"{reject} +  {name}")
 
-print(order_detail)
-print("total cost:\t", round(total_cost))
-print("total fee:\t", total_fee, "\ntotal sell:\t", total_sell, "\ncold sell:\t", cold, "\nshipment with client:\t", total_client_ship, "\nshipment:\t", shipment_cost, "\nad cost\t", ad_cost)
-print("profit(total_sell - total_cost - total_fee + total_client_ship - shipment_cost - ad_cost)\t", round(total_sell - total_cost - total_fee + total_client_ship - shipment_cost - ad_cost))
+total_actual_income = sum(int(actual_money[id]) for id in order_detail if id in actual_money)
+profit = round(total_sell - total_cost - total_fee + total_client_ship - shipment_cost - ad_cost)
+wallet_profit = total_actual_income - round(total_cost) - shipment_cost - ad_cost
+profit_diff = profit - wallet_profit
+
+gross_profit = total_sell - round(total_cost)
+other_fees = total_fee - total_client_ship + shipment_cost + ad_cost
+balance_check = gross_profit - other_fees - profit
+
+print("-" * 45)
+print("           財務摘要")
+print("-" * 45)
+print(f"  商品總銷售額     : {total_sell:>10,}")
+print(f"  成本             : {round(total_cost):>10,}")
+print(f"  毛利（銷售-成本）: {gross_profit:>10,}")
+print("-" * 45)
+print(f"  平台手續費       : {total_fee:>10,}")
+print(f"  買家運費補貼     : {total_client_ship:>10,}")
+print(f"  運費成本         : {shipment_cost:>10,}")
+print(f"  廣告費           : {ad_cost:>10,}")
+print(f"  其他費用小計     : {other_fees:>10,}")
+print("-" * 45)
+print(f"  淨利潤（公式）   : {profit:>10,}")
+print(f"  淨利潤（錢包驗證): {wallet_profit:>10,}")
+print(f"  蝦皮錢包總收入   : {total_actual_income:>10,}")
+print(f"  冷凍/宅配 訂單數 : {cold:>10,}")
+print("-" * 45)
+print(f"  平衡檢查（應為0）: {balance_check:>+10,}  （毛利-其他費用-淨利潤）")
+if profit_diff != 0:
+    print(f"  ⚠ 錢包差異       : {profit_diff:>+10,}")
+else:
+    print(f"  ✓ 錢包驗證一致")
+print("-" * 45)
+
+mismatch_orders = []
+missing_orders = []
 
 for id, detail in order_detail.items():
     if id not in actual_money:
-        print("蝦皮錢包未入帳: ", id)
+        missing_orders.append(id)
         continue
 
     actual_enter_money = actual_money[id]
@@ -207,4 +257,49 @@ for id, detail in order_detail.items():
             excel_order_money = excel_order_money + detail["client_ship"]
 
     if int(actual_enter_money) != int(excel_order_money):
-        print("蝦皮錢包與帳面上金額對不上: ", id, actual_enter_money, excel_order_money)
+        mismatch_orders.append((id, actual_enter_money, excel_order_money))
+
+if missing_orders:
+    print(f"\n【蝦皮錢包未入帳】共 {len(missing_orders)} 筆")
+    for id in missing_orders:
+        print(f"  {id}")
+
+if mismatch_orders:
+    print(f"\n【金額對不上】共 {len(mismatch_orders)} 筆")
+    print(f"  {'訂單編號':<25} {'實際入帳':>10} {'帳面金額':>10} {'差額':>8}")
+    print("  " + "-" * 55)
+    for id, actual, excel in mismatch_orders:
+        diff = int(actual) - int(excel)
+        print(f"  {id:<25} {int(actual):>10,} {int(excel):>10,} {diff:>+8,}")
+
+if not missing_orders and not mismatch_orders:
+    print("\n✓ 所有訂單金額核對無誤")
+
+if missing_costs:
+    added = append_missing_costs(spreadsheet, workspace_name, missing_costs)
+    print(f"\n【已新增 {added} 筆缺漏成本到 Google Sheet】請至 '{workspace_name}' 填入金額")
+    if added < len(missing_costs):
+        print(f"  （{len(missing_costs) - added} 筆已存在，略過）")
+
+# 從檔名取出期間，例如 Order.all.20260101_20260131 → report_202601
+period_match = re.search(r'Order\.all\.(\d{6})', excel_path)
+report_sheet_name = f"report_{period_match.group(1)}" if period_match else "report"
+
+summary = {
+    "total_sell":          total_sell,
+    "total_cost":          round(total_cost),
+    "gross_profit":        gross_profit,
+    "total_fee":           total_fee,
+    "total_client_ship":   total_client_ship,
+    "shipment_cost":       shipment_cost,
+    "ad_cost":             ad_cost,
+    "other_fees":          other_fees,
+    "profit":              profit,
+    "wallet_profit":       wallet_profit,
+    "total_actual_income": total_actual_income,
+    "cold":                cold,
+    "balance_check":       balance_check,
+}
+
+write_report_sheet(spreadsheet, report_sheet_name, summary, mismatch_orders, missing_orders)
+print(f"\n報表已寫入 Google Sheet：'{report_sheet_name}'")
