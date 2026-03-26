@@ -15,8 +15,8 @@ def append_to_file(filename, text):
 # Change path to covert which excel file to csv. Use python3 __main__.py to trigger script.
 # source venv/bin/activate
 PASSWORD = os.getenv("PASSWORD")
-excel_path = '/Users/pf/Downloads/Order.all.20260101_20260131.xlsx'
-actual_excel_path = '/Users/pf/Downloads/my_balance_transaction_report.shopee.20251123_20260223.xlsx'
+excel_path = '/Users/pf/Downloads/Order.all.20260201_20260228.xlsx'
+actual_excel_path = '/Users/pf/Downloads/my_balance_transaction_report.shopee.20251225_20260325.xlsx'
 family_shipment = 120
 ke_shipment = 105
 csv_path = r'./order.csv'
@@ -30,7 +30,8 @@ actual_money = {}
 missing_costs = set()
 cold = 0
 shipment_cost = 0
-free_shipment = 1200
+free_shipment = 1200  # 宅配免運門檻
+family_free_shipment = 800  # 全家冷凍免運門檻（僅供參考，實際以買家支付運費==0判斷）
 ad_cost = 0
 spreadsheet_name = "shopee"
 workspace_name = "cost"
@@ -68,15 +69,12 @@ with open("cost.csv", newline="", encoding="utf-8") as csvfile:
         else:
             cost_detail[order_name][order_type] = order_cost
 
-
-
 with open(actual_csv_path, 'r') as file:
     csvreader = csv.DictReader(file)
     for row in csvreader:
         order_number = row["訂單編號"]
         order_money = row["金額"]
         actual_money[order_number] = order_money
-
 
 with open(csv_path, 'r') as file:
     csvreader = csv.DictReader(file)
@@ -94,7 +92,7 @@ with open(csv_path, 'r') as file:
         price = int(row["商品活動價格"].replace(".0", ""))
         platform_fee = int(row["成交手續費"].replace(".0", ""))
         sys_fee = int(row["金流與系統處理費"].replace(".0", ""))
-        shop_discount = int(row["賣場優惠券"].replace(".0", ""))
+        shop_discount = int(row["賣家負擔優惠券"].replace(".0", ""))
         other_fee = int(row["其他服務費"].replace(".0", ""))
         ship_type = row["寄送方式"]
         order_fail_reason = row["不成立原因"]
@@ -111,9 +109,13 @@ with open(csv_path, 'r') as file:
                 order_detail[order_number]["client_ship"] = clientShipMent
                 cold = cold + 1
 
-            # if totlaSellOrder <= free_shipment and "全家冷凍" in ship_type:
-            #     order_detail[order_number]["client_ship"] = clientShipMent
-                # cold = cold + 1  全家冷凍不用算, 因為買家自付120, 蝦皮會代付運費
+            # 全家冷凍/嘉里快遞：買家支付運費=0 代表賣家負擔，從入帳扣除
+            if "全家冷凍" in ship_type and clientShipMent == 0:
+                order_detail[order_number]["client_ship"] = -family_shipment
+                cold = cold + 1
+            elif "嘉里快遞" in ship_type and clientShipMent == 0:
+                order_detail[order_number]["client_ship"] = -ke_shipment
+                cold = cold + 1
 
         if re.findall("[a-z0-9]", order_number) and order_fail_reason == "":
             if "sell_total" not in order_detail[order_number]:
@@ -121,16 +123,6 @@ with open(csv_path, 'r') as file:
                     price * (quantity))
             else:
                 order_detail[order_number]["sell_total"] = (price * (quantity)) + order_detail[order_number]["sell_total"]
-
-        if order_detail[order_number]["sell_total"] >= free_shipment:
-            if "全家冷凍" in ship_type:
-                order_detail[order_number]["client_ship"] = -family_shipment
-                cold = cold + 1
-            elif "嘉里快遞" in ship_type:
-                order_detail[order_number]["client_ship"] = -ke_shipment
-                cold = cold + 1
-            
-            cold = cold + 1
 
 
         if type_row == "":
