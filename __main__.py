@@ -32,7 +32,7 @@ missing_costs = set()
 cold = 0
 shipment_cost = 0
 free_shipment = 1200  # 宅配免運門檻
-family_free_shipment = 800  # 全家冷凍免運門檻（僅供參考，實際以買家支付運費==0判斷）
+family_free_shipment = 600  # 全家冷凍免運門檻（僅供參考，實際以買家支付運費==0判斷）
 ad_cost = 0
 spreadsheet_name = "shopee"
 workspace_name = "cost"
@@ -98,6 +98,7 @@ with open(csv_path, 'r') as file:
         ship_type = row["寄送方式"]
         order_fail_reason = row["不成立原因"]
         order_reback_reason = row["退貨 / 退款狀態"]
+    
 
         if order_number not in order_detail and re.findall("[a-z0-9]", order_number) and order_fail_reason == "":
             order_detail[order_number] = {}
@@ -105,6 +106,7 @@ with open(csv_path, 'r') as file:
             order_detail[order_number]["shop_discount"] = shop_discount
             clientShipMent = int(row["買家支付運費"].replace(".0", ""))
             totlaSellOrder = int(row["商品總價"].replace(".0", ""))
+            shopeePayShipment = int(row["蝦皮補助運費"].replace(".0", ""))
 
             if totlaSellOrder <= free_shipment and "宅配" in ship_type:
                 order_detail[order_number]["client_ship"] = clientShipMent
@@ -112,7 +114,10 @@ with open(csv_path, 'r') as file:
 
             # 全家冷凍/嘉里快遞：買家支付運費=0 代表賣家負擔，從入帳扣除
             if "全家冷凍" in ship_type and clientShipMent == 0:
-                order_detail[order_number]["client_ship"] = -family_shipment
+                if shopeePayShipment != 0:
+                    order_detail[order_number]["client_ship"] = -family_shipment + shopeePayShipment
+                else:
+                    order_detail[order_number]["client_ship"] = -family_shipment
                 cold = cold + 1
             elif "嘉里快遞" in ship_type and clientShipMent == 0:
                 order_detail[order_number]["client_ship"] = -ke_shipment
