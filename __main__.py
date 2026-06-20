@@ -3,6 +3,7 @@ from lib.google_sheet_api import connect_sheet, get_sheet_data, append_missing_c
 import csv
 import re
 import os
+import sys
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -12,11 +13,11 @@ def append_to_file(filename, text):
         file.write(text + '\n')
 
 
-# Change path to covert which excel file to csv. Use python3 __main__.py to trigger script.
-# source venv/bin/activate
+# Usage: ./run.sh <Order.all excel path> <balance transaction report excel path>
+# Falls back to the defaults below if no arguments are passed.
 PASSWORD = os.getenv("PASSWORD")
-excel_path = '/Users/pf/Downloads/Order.all.20260201_20260228.xlsx'
-actual_excel_path = '/Users/pf/Downloads/my_balance_transaction_report.shopee.20251225_20260325.xlsx'
+excel_path = sys.argv[1] if len(sys.argv) > 1 else '/Users/pf/Downloads/Order.all.20260301_20260331.xlsx'
+actual_excel_path = sys.argv[2] if len(sys.argv) > 2 else '/Users/pf/Downloads/my_balance_transaction_report.shopee.20260211_20260511.xlsx'
 family_shipment = 120
 ke_shipment = 105
 csv_path = r'./order.csv'
