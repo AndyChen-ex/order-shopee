@@ -2,11 +2,48 @@ import gspread
 from gspread.exceptions import WorksheetNotFound
 from google.oauth2.service_account import Credentials
 
+COST_HEADERS = ("Name", "Type", "Cost")
+
+
+def get_cost_records(worksheet):
+    """Return the cost rows without requiring an exact worksheet header layout.
+
+    gspread's ``expected_headers`` rejects a sheet if it contains any extra
+    columns or its columns are in a different order.  The cost sheet only
+    needs Name, Type, and Cost, so read those columns by name instead.
+    """
+    values = worksheet.get_all_values()
+    if not values:
+        return []
+
+    header_positions = {
+        header.strip(): index
+        for index, header in enumerate(values[0])
+        if header.strip() in COST_HEADERS
+    }
+    missing_headers = [header for header in COST_HEADERS if header not in header_positions]
+    if missing_headers:
+        raise ValueError(
+            f"Worksheet '{worksheet.title}' must contain the columns "
+            f"Name, Type, and Cost. Missing: {', '.join(missing_headers)}."
+        )
+
+    records = []
+    for row in values[1:]:
+        record = {
+            header: row[index] if index < len(row) else ""
+            for header, index in header_positions.items()
+        }
+        if any(record.values()):
+            records.append(record)
+
+    return records
+
 
 def connect_sheet(sheet_name):
     # 設置憑證和範圍
     scope = ["https://spreadsheets.google.com/feeds", "https://www.googleapis.com/auth/drive"]
-    creds = Credentials.from_service_account_file('./gcm-3-0-b8192-5696825368d1.json', scopes=scope)
+    creds = Credentials.from_service_account_file('./gcm-3-0-b8192-8aa07e809ab6.json', scopes=scope)
 
     # 授權客戶端
     client = gspread.authorize(creds)
@@ -19,16 +56,14 @@ def connect_sheet(sheet_name):
 def get_sheet_data(spreadsheet, workspaceName):
     worksheet = spreadsheet.worksheet(workspaceName)
 
-    data = worksheet.get_all_records(expected_headers=["Name", "Type", "Cost"])
-
-    return data
+    return get_cost_records(worksheet)
 
 def deduplicate_sheet(spreadsheet, workspaceName):
     """
     合併 (Name, Type) 相同的列，有 Cost 的優先保留，回傳刪除筆數。
     """
     worksheet = spreadsheet.worksheet(workspaceName)
-    existing = worksheet.get_all_records(expected_headers=["Name", "Type", "Cost"])
+    existing = get_cost_records(worksheet)
 
     seen = {}
     for row in existing:
@@ -98,7 +133,7 @@ def append_missing_costs(spreadsheet, workspaceName, missing_items):
     Appends rows with empty Cost for each missing item not already in the sheet.
     """
     worksheet = spreadsheet.worksheet(workspaceName)
-    existing = worksheet.get_all_records(expected_headers=["Name", "Type", "Cost"])
+    existing = get_cost_records(worksheet)
     existing_keys = {(row["Name"], row["Type"]) for row in existing}
 
     rows_to_add = [

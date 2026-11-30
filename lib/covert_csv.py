@@ -14,10 +14,10 @@ def convert_excel_to_csv(excel_path, csv_path, password=None):
 
         # 使用 pandas 讀取解密後的 Excel
         read_file = pd.read_excel(buffer, engine="openpyxl")
-        read_file.to_csv (csv_path, index = None, header=True)
+        read_file.to_csv(csv_path, index=None, header=True, encoding="utf-8-sig")
     else:
         read_file = pd.read_excel(excel_path)
-        read_file.to_csv (csv_path, index = None, header=True)
+        read_file.to_csv(csv_path, index=None, header=True, encoding="utf-8-sig")
 
     return 
 
@@ -36,5 +36,5 @@ def remove_csv_row(file_path):
     df = df[1:].reset_index(drop=True)  # 刪除標題行並重設索引
 
     # 存回新的 CSV 檔案
-    df.to_csv(file_path, index=False)
+    df.to_csv(file_path, index=False, encoding="utf-8-sig")
 

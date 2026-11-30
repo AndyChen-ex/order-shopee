@@ -1,0 +1,6 @@
+pandas
+openpyxl
+msoffcrypto-tool
+python-dotenv
+gspread
+google-auth

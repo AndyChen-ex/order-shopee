@@ -20,13 +20,13 @@ excel_path = sys.argv[1] if len(sys.argv) > 1 else '/Users/pf/Downloads/Order.al
 actual_excel_path = sys.argv[2] if len(sys.argv) > 2 else '/Users/pf/Downloads/my_balance_transaction_report.shopee.20260211_20260511.xlsx'
 family_shipment = 120
 ke_shipment = 105
+user_cold_shipment = 225
 csv_path = r'./order.csv'
 actual_csv_path = r'./balance.csv'
 order_detail = {}
 order_summary = {}
 cost_detail = {}
 total = {}
-reject_order = {}
 actual_money = {}
 missing_costs = set()
 cold = 0
@@ -58,7 +58,11 @@ for data in cost_data:
 
 # 假設 local CSV 檔叫 "data.csv"
 # 並且 CSV 有欄位: Name, Type, Cost
-with open("cost.csv", newline="", encoding="utf-8") as csvfile:
+if not os.path.exists("cost.csv"):
+    with open("cost.csv", "w", newline="", encoding="utf-8-sig") as csvfile:
+        csv.DictWriter(csvfile, fieldnames=["Name", "Type", "Cost"]).writeheader()
+
+with open("cost.csv", newline="", encoding="utf-8-sig") as csvfile:
     reader = csv.DictReader(csvfile)
     for data in reader:
         order_name = data["Name"]
@@ -70,14 +74,14 @@ with open("cost.csv", newline="", encoding="utf-8") as csvfile:
         else:
             cost_detail[order_name][order_type] = order_cost
 
-with open(actual_csv_path, 'r') as file:
+with open(actual_csv_path, 'r', encoding="utf-8-sig") as file:
     csvreader = csv.DictReader(file)
     for row in csvreader:
         order_number = row["訂單編號"]
         order_money = row["金額"]
         actual_money[order_number] = order_money
 
-with open(csv_path, 'r') as file:
+with open(csv_path, 'r', encoding="utf-8-sig") as file:
     csvreader = csv.DictReader(file)
     for row in csvreader:
         order_number = row["訂單編號"]
@@ -90,6 +94,7 @@ with open(csv_path, 'r') as file:
         title = row["商品名稱"].replace(" ", "").replace('"', '')
         type_row = row["商品選項名稱"].replace(" ", "")
         quantity = int(row["數量"].replace(".0", ""))
+        returned_quantity = int(row["退貨數量"].replace(".0", "") or "0")
         price = int(row["商品活動價格"].replace(".0", ""))
         platform_fee = int(row["成交手續費"].replace(".0", ""))
         sys_fee = int(row["金流與系統處理費"].replace(".0", ""))
@@ -122,8 +127,17 @@ with open(csv_path, 'r') as file:
             elif "嘉里快遞" in ship_type and clientShipMent == 0:
                 order_detail[order_number]["client_ship"] = -ke_shipment
                 cold = cold + 1
+            elif "賣家宅配：冷凍" in ship_type and clientShipMent != 0:
+                order_detail[order_number]["client_ship"] = user_cold_shipment
+                cold = cold + 1
 
         if re.findall("[a-z0-9]", order_number) and order_fail_reason == "":
+            detail = order_detail[order_number]
+            detail["ordered_quantity"] = detail.get("ordered_quantity", 0) + quantity
+            detail["returned_quantity"] = detail.get("returned_quantity", 0) + returned_quantity
+            if order_reback_reason == "已同意申請":
+                detail["has_approved_return"] = True
+
             if "sell_total" not in order_detail[order_number]:
                 order_detail[order_number]["sell_total"] = int(
                     price * (quantity))
@@ -142,17 +156,7 @@ with open(csv_path, 'r') as file:
             order_summary[title][type_row] = quantity + \
                 order_summary[title][type_row]
 
-        if order_reback_reason == "已同意申請":
-            if title not in reject_order:
-                reject_order[title] = {type_row: quantity}
-            elif type_row not in reject_order[title]:
-                reject_order[title][type_row] = quantity
-            else:
-                reject_order[title][type_row] = quantity + \
-                    reject_order[title][type_row]
-
-
-with open(csv_path, 'r') as file:
+with open(csv_path, 'r', encoding="utf-8-sig") as file:
     csvreader = csv.DictReader(file)
     for row in csvreader:
         order_number = row["訂單編號"]
@@ -174,6 +178,8 @@ total_client_ship = 0
 
 single_unit = {}
 
+# The fee amounts listed in order.csv are used as-is.  Do not infer refunds from return status.
+
 for id, detail in order_detail.items():
     total_fee = detail["fee"] + total_fee
     total_sell = detail["sell_total"] + total_sell
@@ -194,14 +200,6 @@ for order, order_type in order_summary.items():
             
  
     total_cost = total_cost + total[order]
-
-for reject, reject_content in reject_order.items():
-    for name, quality in reject_content.items():
-        try:
-            total_cost = total_cost + float(cost_detail[reject][name]) * float(quality)
-        except:
-            missing_costs.add((reject, name))
-            append_to_file("fail_file", f"{reject} +  {name}")
 
 total_actual_income = sum(int(actual_money[id]) for id in order_detail if id in actual_money)
 profit = round(total_sell - total_cost - total_fee + total_client_ship - shipment_cost - ad_cost)
